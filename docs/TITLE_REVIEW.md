@@ -56,13 +56,17 @@ Passa la cartella sorgente e una cartella di destinazione separata.
 La scansione include le sottocartelle e conserva i percorsi relativi.
 
 ```bash
-python review_bur_titles.py bur_parte_prima bur_revisionato   --base-url http://localhost:8000/v1 --model /models/Qwen2.5-14B-Instruct-AWQ   --batch-size 8 --workers 4
+python review_bur_titles.py bur_parte_prima bur_revisionato \
+  --base-url http://localhost:8000/v1 --model /models/Qwen2.5-14B-Instruct-AWQ \
+  --batch-size 1 --workers 8
 ```
 
-`--batch-size` raggruppa fino a 8 titoli per richiesta per impostazione
-predefinita. Ogni titolo ha un ID e il modello restituisce `null` per
-i titoli da conservare, riducendo il testo generato. Per riprodurre
-una richiesta per titolo usa `--batch-size 1`.
+Per impostazione predefinita, `--batch-size 1` invia un solo titolo
+per richiesta. I worker inviano richieste indipendenti in parallelo,
+anche da fascicoli diversi, così il server può elaborarle insieme
+mantenendo il contesto di ciascun titolo separato. Un valore maggiore
+di `--batch-size` riunisce più titoli nello stesso prompt. Ogni titolo
+ha un ID e il modello restituisce `null` per i titoli da conservare.
 
 La cache `.title_review.sqlite3` è nella cartella di destinazione
 (accanto al TXT di destinazione in modalità file singolo). È condivisa
@@ -77,13 +81,9 @@ cartella di destinazione per forzare una nuova valutazione.
 Per misurare la velocità, esegui la prova su una cartella rappresentativa
 e leggi il riepilogo finale con titoli, richieste e secondi trascorsi.
 Usa destinazioni nuove per confrontare configurazioni senza la cache.
-Prova `--batch-size 8 --workers 4` come punto di partenza e confrontalo
-con `--batch-size 16 --workers 4` sullo stesso campione. Controlla
-anche le correzioni, perché raggruppare più titoli può influenzare le
-risposte del modello.
-
-Per verificare il confronto fra batch da 1 e da 8, controlla che entrambe
-le esecuzioni riportino richieste inviate. Usa una nuova cartella di
-destinazione per misurare nuovamente una configurazione già usata.
+Prova `--batch-size 1 --workers 4` come punto di partenza e confrontalo
+con `--batch-size 1 --workers 8` sullo stesso campione. Se il server
+regge il carico e la velocità migliora, prova 16 worker. Verifica che
+ogni esecuzione invii richieste per escludere le risposte dalla cache.
 Quando il modello restituisce `null` JSON o la stringa `"null"`, il
 titolo originale resta nel TXT.
