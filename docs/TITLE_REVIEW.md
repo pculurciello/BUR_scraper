@@ -66,10 +66,12 @@ una richiesta per titolo usa `--batch-size 1`.
 
 La cache `.title_review.sqlite3` è nella cartella di destinazione
 (accanto al TXT di destinazione in modalità file singolo). È condivisa
-fra i fascicoli e si aggiorna a ogni richiesta completata. Usa la stessa
+fra i fascicoli e si aggiorna a ogni richiesta completata. In modalità
+file singolo, nomi di output diversi nella stessa cartella condividono
+il database. Usa la stessa
 destinazione per riprendere un'elaborazione interrotta in modalità
 cartella. I risultati sono distinti per endpoint, nome del modello e
-prompt. Se sostituisci il modello conservandone il nome, usa una nuova
+prompt e dimensione del batch. Se sostituisci il modello conservandone il nome, usa una nuova
 cartella di destinazione per forzare una nuova valutazione.
 
 Per misurare la velocità, esegui la prova su una cartella rappresentativa
@@ -79,3 +81,9 @@ Prova `--batch-size 8 --workers 4` come punto di partenza e confrontalo
 con `--batch-size 16 --workers 4` sullo stesso campione. Controlla
 anche le correzioni, perché raggruppare più titoli può influenzare le
 risposte del modello.
+
+Per verificare il confronto fra batch da 1 e da 8, controlla che entrambe
+le esecuzioni riportino richieste inviate. Usa una nuova cartella di
+destinazione per misurare nuovamente una configurazione già usata.
+Quando il modello restituisce `null` JSON o la stringa `"null"`, il
+titolo originale resta nel TXT.
