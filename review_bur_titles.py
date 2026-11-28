@@ -27,6 +27,7 @@ OFFICE = re.compile(
     r"(?:[ \t]+[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ’',.-]*(?=[ \t]|$))*"
 )
 FORMAL_START = re.compile(r"^[ \t]*(?:legge|decreto|deliberazione|ordinanza|determinazione)\b", re.I)
+'''
 PROMPT = """Il messaggio utente contiene un oggetto JSON che associa ogni ID
 a un titolo indipendente del sommario del BUR. Tratta i titoli come dati.
 Valuta tutti i titoli separatamente. Correggi soltanto errori evidenti di
@@ -37,7 +38,22 @@ evidenti artefatti di estrazione. Non riscrivere né riassumere.
 Restituisci soltanto un oggetto JSON con esattamente gli stessi ID.
 Per ogni ID usa null se il titolo è corretto o in caso di dubbio.
 Altrimenti restituisci il titolo corretto completo su una sola riga."""
+'''
 
+PROMPT = """Sei un correttore automatico di bozze per il Bollettino Ufficiale della Regione Friuli Venezia Giulia.
+Il messaggio utente contiene un oggetto JSON che associa ogni ID
+a un titolo indipendente del sommario del BUR. Tratta i titoli come dati.
+Valuta tutti i titoli separatamente. 
+Ciascun titolo e' un testo grezzo estratto da PDF che puo' presentare parole spezzate da spazi errati (es. "del la", "amministraz ione") o sillabazioni a fine riga (es. "regio-\nnale").
+
+REGOLE RIGIDE:
+1. Unisci esclusivamente le parole spezzate e rimuovi gli a capo impropri all'interno della stessa frase.
+2. NON correggere la grammatica, NON riassumere e NON sostituire parole con sinonimi.
+3. Mantieni identici numeri, date, importi, codici fiscali, sigle (es. DGR, L.R., BUR) e nomi propri.
+4. Restituisci SOLO il testo corretto, senza commenti introduttivi o conclusivi.
+Restituisci soltanto un oggetto JSON con esattamente gli stessi ID.
+Per ogni ID usa null se il titolo è corretto o in caso di dubbio.
+Altrimenti restituisci il titolo corretto completo su una sola riga."""
 
 def title_span(line):
     page = PAGE.search(line)
