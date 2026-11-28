@@ -77,7 +77,7 @@ def review(titles, args):
     corrections = {}
     for key, title in by_id.items():
         corrected = result[key]
-        if corrected is None:
+        if corrected is None or (isinstance(corrected, str) and corrected.strip().casefold() == "null"):
             corrected = title
         if (not isinstance(corrected, str) or not corrected.strip()
                 or len(corrected.splitlines()) != 1 or corrected != corrected.strip()):
@@ -195,7 +195,7 @@ def main():
         parser.error("no TXT files found")
 
     namespace = hashlib.sha256(json.dumps(
-        [args.url, args.model, PROMPT], ensure_ascii=False
+        [args.url, args.model, PROMPT, args.batch_size], ensure_ascii=False
     ).encode()).hexdigest()
     start = monotonic()
     titles = changed = requests = reused = 0
