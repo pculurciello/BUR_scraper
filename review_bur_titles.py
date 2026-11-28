@@ -100,10 +100,9 @@ def batches(titles, limit):
         yield batch
 
 
-def review_file(source, target, args, db, pool, namespace):
+def read_entries(source):
     lines = source.read_bytes().decode("utf-8").splitlines(keepends=True)
     entries = []
-    first_line = {}
     for index, physical in enumerate(lines):
         line = physical.rstrip("\r\n")
         span = title_span(line)
@@ -111,13 +110,24 @@ def review_file(source, target, args, db, pool, namespace):
             start, end = span
             title = line[start:end]
             entries.append((index, start, end, title))
-            first_line.setdefault(title, index + 1)
         elif PAGE.search(line):
             print(f"{source}:{index + 1}: title boundary unclear; retained unchanged.")
 
+    return lines, entries
+
+
+def review_window(files, args, db, pool, namespace):
+    prepared = []
+    first_occurrence = {}
+    for source, target in files:
+        lines, entries = read_entries(source)
+        prepared.append((source, target, lines, entries))
+        for index, _, _, title in entries:
+            first_occurrence.setdefault(title, (source, index + 1))
+
     corrected = {}
     missing = []
-    for title in first_line:
+    for title in first_occurrence:
         row = db.execute("SELECT corrected FROM titles WHERE namespace = ? AND original = ?",
                          (namespace, title)).fetchone()
         if row is None:
@@ -132,13 +142,23 @@ def review_file(source, target, args, db, pool, namespace):
         except (OSError, ValueError, TypeError, KeyError, IndexError) as error:
             for queued in pending:
                 queued.cancel()
-            line = first_line[pending[future][0]]
+            source, line = first_occurrence[pending[future][0]]
             raise ValueError(f"{source}:{line}, {args.url}: {error}") from error
         corrected.update(result)
         db.executemany("INSERT OR REPLACE INTO titles VALUES (?, ?, ?)",
                        [(namespace, title, value) for title, value in result.items()])
         db.commit()
 
+    titles = changed = 0
+    for source, target, lines, entries in prepared:
+        edits = write_reviewed(target, lines, entries, corrected, args.input.is_file())
+        titles += len(entries)
+        changed += edits
+        print(f"{source.name}: {len(entries)} titles, {edits} changed", flush=True)
+    return titles, changed, len(pending), titles - len(missing)
+
+
+def write_reviewed(target, lines, entries, corrected, single_file):
     changed = 0
     for index, start, end, title in entries:
         updated = corrected[title]
@@ -151,12 +171,12 @@ def review_file(source, target, args, db, pool, namespace):
         try:
             stream.write("".join(lines).encode("utf-8"))
             stream.close()
-            if args.input.is_file() and target.exists():
+            if single_file and target.exists():
                 raise FileExistsError(target)
             temporary.replace(target)
         finally:
             temporary.unlink(missing_ok=True)
-    return len(entries), changed, len(pending), len(entries) - len(missing)
+    return changed
 
 
 def main():
@@ -167,7 +187,7 @@ def main():
     parser.add_argument("--base-url", default=os.getenv("VLLM_BASE_URL", "http://localhost:8000/v1"))
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--timeout", type=float, default=90)
-    parser.add_argument("--batch-size", type=int, default=8)
+    parser.add_argument("--batch-size", type=int, default=1)
     args = parser.parse_args()
     if args.workers < 1 or args.batch_size < 1 or args.timeout <= 0:
         parser.error("workers, batch size and timeout must be positive")
@@ -204,16 +224,17 @@ def main():
         with sqlite3.connect(cache) as db, ThreadPoolExecutor(args.workers) as pool:
             db.execute("CREATE TABLE IF NOT EXISTS titles (namespace TEXT, original TEXT, "
                        "corrected TEXT NOT NULL, PRIMARY KEY (namespace, original))")
-            for path, target in files:
-                if source.is_dir() and destination not in target.resolve().parents:
-                    raise ValueError(f"output path escapes the output directory: {target}")
-                count, edits, sent, saved = review_file(path, target, args, db, pool, namespace)
+            window_size = max(32, args.workers)
+            for offset in range(0, len(files), window_size):
+                window = files[offset:offset + window_size]
+                for _, target in window:
+                    if source.is_dir() and destination not in target.resolve().parents:
+                        raise ValueError(f"output path escapes the output directory: {target}")
+                count, edits, sent, saved = review_window(window, args, db, pool, namespace)
                 titles += count
                 changed += edits
                 requests += sent
                 reused += saved
-                print(f"{path.name}: {count} titles, {edits} changed, "
-                      f"{sent} requests, {saved} reused", flush=True)
     except (OSError, ValueError, sqlite3.Error) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
     print(f"Reviewed {titles} titles in {monotonic() - start:.1f}s; changed {changed}, "
